@@ -420,6 +420,12 @@ namespace GP.Migrations
                     b.Property<string>("StripePaymentLink")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<string>("StripePriceId")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("StripeProductId")
+                        .HasColumnType("nvarchar(max)");
+
                     b.HasKey("Id");
 
                     b.HasIndex("CreatedByUserId");
@@ -760,7 +766,9 @@ namespace GP.Migrations
                         .HasColumnType("int");
 
                     b.Property<string>("StripePriceId")
-                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("StripeProductId")
                         .HasColumnType("nvarchar(max)");
 
                     b.HasKey("Id");

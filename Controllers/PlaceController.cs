@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using System.Security.Claims;
 using System.IO;
+using System.Net.Http.Json;
 
 namespace GP.Controllers
 {
@@ -96,6 +97,36 @@ namespace GP.Controllers
             {
                 _context.Places.Add(place);
                 await _context.SaveChangesAsync();
+
+                // Create Stripe product and price for the place
+                try
+                {
+                    var stripeRequest = new
+                    {
+                        Location = model.Location,
+                        PlaceTypeName = model.PlaceTypeName,
+                        MaxAttendees = model.MaxAttendees,
+                        Price = model.Price
+                    };
+
+                    using (var httpClient = new HttpClient())
+                    {
+                        var response = await httpClient.PostAsJsonAsync($"{Request.Scheme}://{Request.Host}/api/stripe/places", stripeRequest);
+                        if (response.IsSuccessStatusCode)
+                        {
+                            var stripeResult = await response.Content.ReadFromJsonAsync<dynamic>();
+                            place.StripeProductId = stripeResult.ProductId;
+                            place.StripePriceId = stripeResult.PriceId;
+                            await _context.SaveChangesAsync();
+                        }
+                    }
+                }
+                catch (Exception ex)
+                {
+                    // Log the error but continue with place creation
+                    // The place will be created without Stripe integration
+                }
+
                 return Ok(new { message = "Place added successfully and is waiting for admin approval." });
             }
             catch (DbUpdateException ex)
@@ -165,6 +196,37 @@ namespace GP.Controllers
             place.PlaceTypeName = model.PlaceTypeName; // Update PlaceTypeName directly
             place.Price = model.Price;
             place.StripePaymentLink = model.StripePaymentLink;
+
+            // Update Stripe product and price if price or other details changed
+            if (place.Price != model.Price || place.Location != model.Location || place.PlaceTypeName != model.PlaceTypeName || place.MaxAttendees != model.MaxAttendees)
+            {
+                try
+                {
+                    var stripeRequest = new
+                    {
+                        Location = model.Location,
+                        PlaceTypeName = model.PlaceTypeName,
+                        MaxAttendees = model.MaxAttendees,
+                        Price = model.Price
+                    };
+
+                    using (var httpClient = new HttpClient())
+                    {
+                        var response = await httpClient.PostAsJsonAsync($"{Request.Scheme}://{Request.Host}/api/stripe/places", stripeRequest);
+                        if (response.IsSuccessStatusCode)
+                        {
+                            var stripeResult = await response.Content.ReadFromJsonAsync<dynamic>();
+                            place.StripeProductId = stripeResult.ProductId;
+                            place.StripePriceId = stripeResult.PriceId;
+                        }
+                    }
+                }
+                catch (Exception ex)
+                {
+                    // Log the error but continue with place update
+                    // The place will be updated without Stripe integration
+                }
+            }
 
             if (model.Image != null)
                 place.ImageUrl = await SaveFileAsync(model.Image, uploadsFolder, "image");

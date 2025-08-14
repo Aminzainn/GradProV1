@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using System.Net.Http.Json;
 
 namespace GP.Controllers
 {
@@ -74,12 +75,6 @@ namespace GP.Controllers
                 CivilProtectionApprovalFrontUrl = civilProtectionApprovalFrontUrl,
                 CivilProtectionApprovalBackUrl = civilProtectionApprovalBackUrl,
                 EventInsuranceUrl = eventInsuranceUrl,
-                TicketTypes = dto.TicketTypes?.Select(t => new TicketType
-                {
-                    Name = t.Name,
-                    Price = t.Price,
-                    Quantity = t.Quantity
-                }).ToList(),
                 // 👇 NEW: Location fields for Leaflet
                 LocationAddress = dto.LocationAddress,
                 Latitude = dto.Latitude,
@@ -88,6 +83,54 @@ namespace GP.Controllers
 
             _context.Events.Add(newEvent);
             await _context.SaveChangesAsync();
+
+            // Create Stripe products and prices for ticket types if they exist
+            if (dto.TicketTypes != null && dto.TicketTypes.Count > 0)
+            {
+                var ticketTypes = new List<TicketType>();
+                foreach (var ticketTypeDto in dto.TicketTypes)
+                {
+                    var ticketType = new TicketType
+                    {
+                        Name = ticketTypeDto.Name,
+                        Price = ticketTypeDto.Price,
+                        Quantity = ticketTypeDto.Quantity,
+                        EventId = newEvent.Id
+                    };
+
+                    // Create Stripe product and price
+                    try
+                    {
+                        var stripeRequest = new
+                        {
+                            Name = ticketTypeDto.Name,
+                            Price = ticketTypeDto.Price,
+                            EventId = newEvent.Id
+                        };
+
+                        using (var httpClient = new HttpClient())
+                        {
+                            var response = await httpClient.PostAsJsonAsync($"{Request.Scheme}://{Request.Host}/api/stripe/ticket-types", stripeRequest);
+                            if (response.IsSuccessStatusCode)
+                            {
+                                var stripeResult = await response.Content.ReadFromJsonAsync<dynamic>();
+                                ticketType.StripeProductId = stripeResult.ProductId;
+                                ticketType.StripePriceId = stripeResult.PriceId;
+                            }
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        // Log the error but continue with ticket creation
+                        // The ticket will be created without Stripe integration
+                    }
+
+                    ticketTypes.Add(ticketType);
+                }
+
+                newEvent.TicketTypes = ticketTypes;
+                await _context.SaveChangesAsync();
+            }
 
             return Ok(new { message = "Event created successfully", eventId = newEvent.Id });
         }
@@ -272,12 +315,42 @@ namespace GP.Controllers
                     }
                     else
                     {
-                        ev.TicketTypes.Add(new TicketType
+                        var newTicketType = new TicketType
                         {
                             Name = t.Name,
                             Price = t.Price,
-                            Quantity = t.Quantity
-                        });
+                            Quantity = t.Quantity,
+                            EventId = ev.Id
+                        };
+
+                        // Create Stripe product and price for new ticket type
+                        try
+                        {
+                            var stripeRequest = new
+                            {
+                                Name = t.Name,
+                                Price = t.Price,
+                                EventId = ev.Id
+                            };
+
+                            using (var httpClient = new HttpClient())
+                            {
+                                var response = await httpClient.PostAsJsonAsync($"{Request.Scheme}://{Request.Host}/api/stripe/ticket-types", stripeRequest);
+                                if (response.IsSuccessStatusCode)
+                                {
+                                    var stripeResult = await response.Content.ReadFromJsonAsync<dynamic>();
+                                    newTicketType.StripeProductId = stripeResult.ProductId;
+                                    newTicketType.StripePriceId = stripeResult.PriceId;
+                                }
+                            }
+                        }
+                        catch (Exception ex)
+                        {
+                            // Log the error but continue with ticket creation
+                            // The ticket will be created without Stripe integration
+                        }
+
+                        ev.TicketTypes.Add(newTicketType);
                     }
                 }
                 ev.IsTicketed = true;

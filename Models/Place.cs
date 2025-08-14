@@ -16,6 +16,8 @@ namespace GP.Models
         public string? NationalIdFrontUrl { get; set; }
         public string? NationalIdBackUrl { get; set; }
         public string? StripePaymentLink { get; set; }
+        public string? StripeProductId { get; set; }
+        public string? StripePriceId { get; set; }
         public string? CreatedByUserId { get; set; }
 
         [ForeignKey("CreatedByUserId")]

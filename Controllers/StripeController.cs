@@ -110,6 +110,89 @@ namespace GP.Controllers
             }
         }
 
+        [HttpPost("ticket-types")]
+        public async Task<IActionResult> CreateTicketTypeProduct([FromBody] TicketTypeCreateRequest request)
+        {
+            if (request == null || string.IsNullOrWhiteSpace(request.Name))
+                return BadRequest(new { error = "Invalid ticket type data." });
+
+            try
+            {
+                var metadata = new Dictionary<string, string>
+                {
+                    { "eventId", request.EventId.ToString() },
+                    { "ticketType", "ticket" }
+                };
+
+                var productOptions = new ProductCreateOptions
+                {
+                    Name = request.Name,
+                    Description = $"Ticket for {request.Name}",
+                    Active = true,
+                    Metadata = metadata
+                };
+
+                var product = await _productService.CreateAsync(productOptions);
+
+                var priceOptions = new PriceCreateOptions
+                {
+                    Product = product.Id,
+                    UnitAmount = (long)(request.Price * 100),
+                    Currency = "usd",
+                };
+
+                var price = await _priceService.CreateAsync(priceOptions);
+
+                return Ok(new { ProductId = product.Id, PriceId = price.Id });
+            }
+            catch (StripeException ex)
+            {
+                return BadRequest(new { error = ex.Message });
+            }
+        }
+
+        [HttpPost("places")]
+        public async Task<IActionResult> CreatePlaceProduct([FromBody] PlaceCreateRequest request)
+        {
+            if (request == null || string.IsNullOrWhiteSpace(request.Location))
+                return BadRequest(new { error = "Invalid place data." });
+
+            try
+            {
+                var metadata = new Dictionary<string, string>
+                {
+                    { "placeType", request.PlaceTypeName },
+                    { "maxAttendees", request.MaxAttendees.ToString() },
+                    { "location", request.Location }
+                };
+
+                var productOptions = new ProductCreateOptions
+                {
+                    Name = request.Location,
+                    Description = $"{request.PlaceTypeName} - {request.Location}",
+                    Active = true,
+                    Metadata = metadata
+                };
+
+                var product = await _productService.CreateAsync(productOptions);
+
+                var priceOptions = new PriceCreateOptions
+                {
+                    Product = product.Id,
+                    UnitAmount = (long)(request.Price * 100),
+                    Currency = "usd",
+                };
+
+                var price = await _priceService.CreateAsync(priceOptions);
+
+                return Ok(new { ProductId = product.Id, PriceId = price.Id });
+            }
+            catch (StripeException ex)
+            {
+                return BadRequest(new { error = ex.Message });
+            }
+        }
+
         [HttpPost("checkout/session")]
         public async Task<IActionResult> CreateCheckoutSession([FromBody] CheckoutSessionRequest request)
         {
@@ -227,6 +310,21 @@ namespace GP.Controllers
         public DateTime EventDate { get; set; }
         public string Venue { get; set; }
         public Dictionary<string, string>? Metadata { get; set; }
+    }
+
+    public class TicketTypeCreateRequest
+    {
+        public string Name { get; set; }
+        public decimal Price { get; set; }
+        public int EventId { get; set; }
+    }
+
+    public class PlaceCreateRequest
+    {
+        public string Location { get; set; }
+        public string PlaceTypeName { get; set; }
+        public int MaxAttendees { get; set; }
+        public decimal Price { get; set; }
     }
 
     public class CheckoutSessionRequest

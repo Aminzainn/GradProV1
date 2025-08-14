@@ -60,10 +60,21 @@ builder.Services.AddCors(options =>
 {
     options.AddPolicy("AllowFrontend", policy =>
     {
-        policy.WithOrigins("http://localhost:4200")
-              .AllowAnyHeader()
-              .AllowAnyMethod()
-              .AllowCredentials();
+        if (builder.Environment.IsDevelopment())
+        {
+            // Development: Allow localhost
+            policy.WithOrigins("http://localhost:4200")
+                  .AllowAnyHeader()
+                  .AllowAnyMethod()
+                  .AllowCredentials();
+        }
+        else
+        {
+            // Production: Allow all origins for testing (you can restrict this later)
+            policy.AllowAnyOrigin()
+                  .AllowAnyHeader()
+                  .AllowAnyMethod();
+        }
     });
 });
 
@@ -119,11 +130,16 @@ using (var scope = app.Services.CreateScope())
 }
 
 // ✅ Middleware
-if (app.Environment.IsDevelopment())
+// Enable Swagger in all environments (including production)
+app.UseSwagger();
+app.UseSwaggerUI(c =>
 {
-    app.UseSwagger();
-    app.UseSwaggerUI();
-}
+    c.SwaggerEndpoint("/swagger/v1/swagger.json", "GradProV3 API v1");
+    // Optional: Add authentication to Swagger UI
+    c.OAuthClientId("swagger-ui");
+    c.OAuthRealm("swagger-ui-realm");
+    c.OAuthAppName("Swagger UI");
+});
 
 // 🔥 Fix for serving images from wwwroot
 app.UseStaticFiles(new StaticFileOptions
@@ -134,6 +150,12 @@ app.UseStaticFiles(new StaticFileOptions
 });
 
 app.UseCors("AllowFrontend");
+
+// Force HTTPS in production
+if (!app.Environment.IsDevelopment())
+{
+    app.UseHsts();
+}
 
 app.UseHttpsRedirection();
 
